@@ -1,0 +1,68 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: birdseye-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    container_name: birdseye-go2rtc
+    restart: unless-stopped
+    ports:
+      - "${GO2RTC_PORT:-1984}:1984"
+      - "8554:8554"
+    volumes:
+      - ./go2rtc:/config
+    environment:
+      - TZ=${TZ:-UTC}
+
+  birdnet-go:
+    image: ghcr.io/tphakala/birdnet-go:nightly
+    container_name: birdseye-birdnet-go
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "${BIRDNET_WEB_PORT:-8080}:8080"
+    environment:
+      - TZ=${TZ:-UTC}
+      - BIRDNET_UID=${BIRDNET_UID:-1000}
+      - BIRDNET_GID=${BIRDNET_GID:-1000}
+    volumes:
+      - ./config:/config
+      - ./data/birdnet:/data
+    tmpfs:
+      - /config/hls:exec,size=50M,uid=${BIRDNET_UID:-1000},gid=${BIRDNET_GID:-1000},mode=0755
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Linux + ALSA capture (optional): uncomment the next two lines and configure BirdNET for soundcard
+    # devices:
+    #   - /dev/snd:/dev/snd
+
+  birdseye:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: birdseye-app
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+      - go2rtc
+    ports:
+      - "${BIRDSEYE_PORT:-3000}:3000"
+    environment:
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=1883
+      - MQTT_TOPIC_PREFIX=birdnet
+      - GO2RTC_INTERNAL_URL=http://go2rtc:1984
+      - GO2RTC_STREAM=${GO2RTC_STREAM:-backyard}
+      - SNAPSHOT_INTERVAL_SECONDS=${SNAPSHOT_INTERVAL_SECONDS:-30}
+      - CORRELATION_WINDOW_SECONDS=${CORRELATION_WINDOW_SECONDS:-45}
+      - SNAPSHOT_DIR=/data/snapshots
+      - GO2RTC_PUBLIC_URL=${GO2RTC_PUBLIC_URL:-http://127.0.0.1:1984}
+    volumes:
+      - ./data/snapshots:/data/snapshots

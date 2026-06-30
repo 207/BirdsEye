@@ -1,0 +1,12 @@
+.env
+config/config.yaml
+config/.system_id
+go2rtc/go2rtc.yaml
+data/birdnet/**
+!data/birdnet/.gitkeep
+data/snapshots/**
+!data/snapshots/.gitkeep
+__pycache__/
+*.pyc
+.venv/
+venv/

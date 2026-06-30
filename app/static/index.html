@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BirdsEye</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222d;
+      --border: #2d3a4d;
+      --text: #e7ecf2;
+      --muted: #8b9cb3;
+      --accent: #5eb88a;
+      --accent-dim: #3d8f68;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "DM Sans", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .sub { color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .pill.ok { background: rgba(94, 184, 138, 0.15); color: var(--accent); }
+    .pill.bad { background: rgba(200, 90, 90, 0.15); color: #e07070; }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.875rem;
+    }
+    button:hover { border-color: var(--accent-dim); color: var(--accent); }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      padding: 1rem 1.5rem 2rem;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    section h2 {
+      margin: 0;
+      padding: 0.85rem 1rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .stream-wrap {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      background: #000;
+    }
+    .stream-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    .table-wrap { overflow-x: auto; max-height: min(70vh, 640px); overflow-y: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .thumb {
+      width: 72px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #000;
+    }
+    .conf { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .empty { padding: 2rem; text-align: center; color: var(--muted); }
+    footer {
+      padding: 1rem 1.5rem;
+      color: var(--muted);
+      font-size: 0.75rem;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>BirdsEye</h1>
+      <div class="sub">Sound ID via BirdNET-Go · snapshots from go2rtc</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+      <span id="mqttPill" class="pill bad">MQTT …</span>
+      <button type="button" id="refreshBtn">Refresh timeline</button>
+    </div>
+  </header>
+  <main>
+    <section>
+      <h2>Live stream</h2>
+      <div class="stream-wrap" id="streamHost">
+        <div class="empty" id="streamFallback">Loading stream…</div>
+      </div>
+    </section>
+    <section>
+      <h2>Timeline · detection + nearest snapshot</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Species</th>
+              <th>Conf.</th>
+              <th>When (BirdNET)</th>
+              <th>Snapshot</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="noRows" hidden>No detections yet. When BirdNET-Go publishes to MQTT, rows appear here.</div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    Phase 1 — species labels from audio only. Configure RTSP in <code>config/config.yaml</code> and <code>go2rtc/go2rtc.yaml</code>.
+  </footer>
+  <script>
+    async function loadConfig() {
+      const r = await fetch("/api/config");
+      if (!r.ok) throw new Error("config");
+      return r.json();
+    }
+
+    async function loadHealth() {
+      const r = await fetch("/api/health");
+      if (!r.ok) throw new Error("health");
+      return r.json();
+    }
+
+    async function loadTimeline() {
+      const r = await fetch("/api/timeline");
+      if (!r.ok) throw new Error("timeline");
+      return r.json();
+    }
+
+    function setMqtt(ok) {
+      const el = document.getElementById("mqttPill");
+      el.textContent = ok ? "MQTT live" : "MQTT down";
+      el.className = "pill " + (ok ? "ok" : "bad");
+    }
+
+    function mountStream(publicUrl, stream) {
+      const host = document.getElementById("streamHost");
+      const fb = document.getElementById("streamFallback");
+      const base = publicUrl.replace(/\/$/, "");
+      const src = base + "/stream.html?src=" + encodeURIComponent(stream);
+      const iframe = document.createElement("iframe");
+      iframe.title = "Camera";
+      iframe.src = src;
+      iframe.referrerPolicy = "no-referrer-when-downgrade";
+      fb.remove();
+      host.appendChild(iframe);
+    }
+
+    function renderTimeline(data) {
+      const tbody = document.getElementById("rows");
+      const empty = document.getElementById("noRows");
+      tbody.innerHTML = "";
+      const items = data.items || [];
+      if (!items.length) {
+        empty.hidden = false;
+        return;
+      }
+      empty.hidden = true;
+      for (const row of items) {
+        const tr = document.createElement("tr");
+        const conf = row.confidence != null ? (Number(row.confidence) * 100).toFixed(0) + "%" : "—";
+        const when = row.event_display || row.iso || "—";
+        let snapCell = "—";
+        if (row.snapshot) {
+          const img = document.createElement("img");
+          img.className = "thumb";
+          img.alt = row.snapshot;
+          img.src = "/api/snapshots/file/" + encodeURIComponent(row.snapshot);
+          snapCell = img.outerHTML;
+          if (row.snapshot_delta_seconds != null) {
+            snapCell += '<div class="sub" style="margin-top:4px">Δ ' + row.snapshot_delta_seconds + "s</div>";
+          }
+        }
+        tr.innerHTML =
+          "<td><strong>" + escapeHtml(row.common_name || "") + "</strong><div class=\"sub\">" +
+          escapeHtml(row.scientific_name || "") + "</div></td>" +
+          "<td class=\"conf\">" + conf + "</td>" +
+          "<td>" + escapeHtml(when) + "</td>" +
+          "<td>" + snapCell + "</td>";
+        tbody.appendChild(tr);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function refresh() {
+      try {
+        const [cfg, health, tl] = await Promise.all([loadConfig(), loadHealth(), loadTimeline()]);
+        setMqtt(health.mqtt_connected);
+        renderTimeline(tl);
+      } catch (e) {
+        console.error(e);
+        setMqtt(false);
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", refresh);
+
+    (async function init() {
+      try {
+        const cfg = await loadConfig();
+        mountStream(cfg.go2rtc_public_url || "http://127.0.0.1:1984", cfg.go2rtc_stream || "backyard");
+      } catch (e) {
+        document.getElementById("streamFallback").textContent =
+          "Could not load config. Set GO2RTC_PUBLIC_URL in .env for your browser.";
+      }
+      await refresh();
+      setInterval(refresh, 15000);
+    })();
+  </script>
+</body>
+</html>
