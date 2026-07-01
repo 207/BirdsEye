@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import secrets
 import time
 from collections import deque
 from contextlib import asynccontextmanager
@@ -10,8 +11,9 @@ from pathlib import Path
 
 import httpx
 from aiomqtt import Client as MqttClient
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 logging.basicConfig(level=logging.INFO)
@@ -29,7 +31,30 @@ SNAPSHOT_INTERVAL = max(5, int(os.environ.get("SNAPSHOT_INTERVAL_SECONDS", "30")
 CORRELATION_WINDOW = max(5, int(os.environ.get("CORRELATION_WINDOW_SECONDS", "45")))
 GO2RTC_PUBLIC_URL = os.environ.get("GO2RTC_PUBLIC_URL", "http://127.0.0.1:1984").rstrip("/")
 
+# Auth configuration
+AUTH_ENABLED = os.environ.get("AUTH_ENABLED", "false").lower() == "true"
+AUTH_USERNAME = os.environ.get("AUTH_USERNAME", "birder")
+AUTH_PASSWORD = os.environ.get("AUTH_PASSWORD", "changeme")
+
 _static = Path(__file__).resolve().parent / "static"
+security = HTTPBasic()
+
+
+def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)) -> str:
+    """Verify HTTP Basic Auth credentials if AUTH_ENABLED is true."""
+    if not AUTH_ENABLED:
+        return "anonymous"
+    
+    correct_username = secrets.compare_digest(credentials.username, AUTH_USERNAME)
+    correct_password = secrets.compare_digest(credentials.password, AUTH_PASSWORD)
+    
+    if not (correct_username and correct_password):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return credentials.username
 
 
 def _parse_detection_ts(payload: dict) -> float | None:
@@ -149,6 +174,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BirdsEye", lifespan=lifespan)
 app.mount("/assets", StaticFiles(directory=str(_static)), name="assets")
 
+logger.info("BirdsEye starting - AUTH_ENABLED: %s", AUTH_ENABLED)
+if AUTH_ENABLED:
+    logger.info("Authentication enabled for user: %s", AUTH_USERNAME)
+else:
+    logger.warning("Authentication DISABLED - all endpoints publicly accessible")
+
 
 @app.get("/api/health")
 async def health():
@@ -156,11 +187,12 @@ async def health():
         "mqtt_connected": MQTT_CONNECTED,
         "snapshots_dir": str(SNAPSHOT_DIR),
         "detection_count": len(DETECTIONS),
+        "auth_enabled": AUTH_ENABLED,
     }
 
 
 @app.get("/api/config")
-async def api_config():
+async def api_config(user: str = Depends(verify_credentials)):
     return {
         "go2rtc_public_url": GO2RTC_PUBLIC_URL,
         "go2rtc_stream": GO2RTC_STREAM,
@@ -169,13 +201,13 @@ async def api_config():
 
 
 @app.get("/api/detections")
-async def api_detections(limit: int = 200):
+async def api_detections(limit: int = 200, user: str = Depends(verify_credentials)):
     lim = max(1, min(limit, 2000))
     return list(DETECTIONS)[:lim]
 
 
 @app.get("/api/snapshots")
-async def api_snapshots():
+async def api_snapshots(user: str = Depends(verify_credentials)):
     SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
     out = []
     for p in sorted(SNAPSHOT_DIR.glob("*.jpg"), key=lambda x: x.stat().st_mtime, reverse=True):
@@ -191,7 +223,7 @@ async def api_snapshots():
 
 
 @app.get("/api/snapshots/file/{name}")
-async def api_snapshot_file(name: str):
+async def api_snapshot_file(name: str, user: str = Depends(verify_credentials)):
     if "/" in name or ".." in name:
         raise HTTPException(status_code=400, detail="invalid name")
     path = SNAPSHOT_DIR / name
@@ -201,9 +233,9 @@ async def api_snapshot_file(name: str):
 
 
 @app.get("/api/timeline")
-async def api_timeline(window_seconds: int | None = None):
+async def api_timeline(window_seconds: int | None = None, user: str = Depends(verify_credentials)):
     w = float(window_seconds if window_seconds is not None else CORRELATION_WINDOW)
-    snaps = await api_snapshots()
+    snaps = await api_snapshots(user=user)
     snap_ts_list = [(s["ts"], s["name"]) for s in snaps]
     items = []
     seen = set()
@@ -230,7 +262,7 @@ async def api_timeline(window_seconds: int | None = None):
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index():
+async def index(user: str = Depends(verify_credentials)):
     html_path = _static / "index.html"
     if html_path.is_file():
         return html_path.read_text(encoding="utf-8")

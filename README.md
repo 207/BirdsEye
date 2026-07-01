@@ -73,11 +73,144 @@ If there is no audio track, enable microphone/audio on the camera firmware or su
 
 ## API (BirdsEye)
 
-- `GET /api/health` — MQTT connection status, snapshot dir
+- `GET /api/health` — MQTT connection status, snapshot dir (unauthenticated)
 - `GET /api/detections?limit=200` — recent BirdNET MQTT events (JSON)
 - `GET /api/snapshots` — list snapshot files with timestamps
 - `GET /api/snapshots/file/{name}` — serve one JPEG
 - `GET /api/timeline?window_seconds=45` — detections paired with nearest snapshot in the time window
+
+## Remote Access
+
+BirdsEye runs on your local network by default. If you want to access it from your phone or outside your home network, you have several options:
+
+### Option 1: Tailscale (Recommended for Personal Use)
+
+**Tailscale creates a private VPN network between your devices.** No port forwarding, no public exposure, works anywhere.
+
+**Setup (5 minutes):**
+
+1. Install Tailscale on your server:
+
+   **Windows:**
+   - Download installer from https://tailscale.com/download/windows
+   - Run the installer
+   - Sign in when prompted
+   
+   **Linux/macOS:**
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up
+   ```
+
+2. Install Tailscale on your phone/laptop (from app store or https://tailscale.com/download)
+
+3. Access BirdsEye using your server's Tailscale IP:
+   
+   **Windows (PowerShell):**
+   ```powershell
+   # Find your server's Tailscale IP
+   tailscale ip -4
+   # Example output: 100.101.102.103
+   ```
+   
+   **Linux/macOS:**
+   ```bash
+   tailscale ip -4
+   ```
+   
+   **Access from phone:** `http://100.101.102.103:3000`
+
+**Benefits:**
+- ✅ Private and secure (only your devices can connect)
+- ✅ No router configuration needed
+- ✅ Works through any firewall/NAT
+- ✅ Free for personal use (up to 100 devices)
+- ✅ No authentication required (network-level security)
+
+### Option 2: Cloudflare Tunnel (For Public Sharing)
+
+**Cloudflare Tunnel exposes your server to the internet with a public URL.** Use this if you want to share with others.
+
+**⚠️ Important: Enable authentication first!** See "Authentication" section below.
+
+**Setup:**
+
+1. Create a Cloudflare account (free) at https://dash.cloudflare.com
+
+2. Install cloudflared:
+
+   **Windows:**
+   - Download from https://github.com/cloudflare/cloudflared/releases/latest
+   - Look for `cloudflared-windows-amd64.exe`
+   - Rename to `cloudflared.exe` and move to a folder in your PATH
+   
+   **Linux:**
+   ```bash
+   curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
+   chmod +x cloudflared
+   sudo mv cloudflared /usr/local/bin/
+   ```
+
+3. Create a tunnel:
+   
+   **Windows (PowerShell):**
+   ```powershell
+   cloudflared tunnel login
+   cloudflared tunnel create birdseye
+   ```
+   
+   **Linux:**
+   ```bash
+   cloudflared tunnel login
+   cloudflared tunnel create birdseye
+   ```
+
+4. Add to `docker-compose.yml`:
+   ```yaml
+   cloudflared:
+     image: cloudflare/cloudflared:latest
+     command: tunnel run
+     environment:
+       - TUNNEL_TOKEN=your-token-here
+     restart: unless-stopped
+   ```
+
+5. Configure tunnel to point to BirdsEye (port 3000)
+
+**Access via:** `https://yourdomain.com` or `https://birdseye.yourdomain.com`
+
+### Option 3: Port Forwarding + Dynamic DNS (Traditional)
+
+Forward port 3000 on your router to your server's local IP. Use DuckDNS or No-IP for a friendly URL.
+
+**⚠️ Requires authentication enabled!**
+
+## Authentication
+
+By default, BirdsEye has **no authentication** and is accessible to anyone on your local network. This is fine for Tailscale (private VPN), but **you must enable authentication** before exposing to the public internet.
+
+### Enable HTTP Basic Auth
+
+1. Edit `.env`:
+   ```bash
+   AUTH_ENABLED=true
+   AUTH_USERNAME=your-username
+   AUTH_PASSWORD=your-secure-password
+   ```
+
+2. Restart BirdsEye:
+   ```bash
+   docker compose restart birdseye
+   ```
+
+3. Now all endpoints (except `/api/health`) require username/password
+
+**Browser behavior:** You'll see a login prompt when visiting the dashboard.
+
+**Security notes:**
+- `/api/health` remains unauthenticated for monitoring
+- Use a strong password if exposing publicly
+- Consider OAuth (Google/GitHub login) for sharing with multiple people (future feature)
 
 ## License
 
