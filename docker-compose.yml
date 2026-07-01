@@ -64,5 +64,8 @@ services:
       - CORRELATION_WINDOW_SECONDS=${CORRELATION_WINDOW_SECONDS:-45}
       - SNAPSHOT_DIR=/data/snapshots
       - GO2RTC_PUBLIC_URL=${GO2RTC_PUBLIC_URL:-http://127.0.0.1:1984}
+      - AUTH_ENABLED=${AUTH_ENABLED:-false}
+      - AUTH_USERNAME=${AUTH_USERNAME:-birder}
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-changeme}
     volumes:
       - ./data/snapshots:/data/snapshots
