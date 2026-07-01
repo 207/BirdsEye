@@ -90,6 +90,13 @@ BirdsEye runs on your local network by default. If you want to access it from yo
 **Setup (5 minutes):**
 
 1. Install Tailscale on your server:
+
+   **Windows:**
+   - Download installer from https://tailscale.com/download/windows
+   - Run the installer
+   - Sign in when prompted
+   
+   **Linux/macOS:**
    ```bash
    curl -fsSL https://tailscale.com/install.sh | sh
    sudo tailscale up
@@ -98,13 +105,20 @@ BirdsEye runs on your local network by default. If you want to access it from yo
 2. Install Tailscale on your phone/laptop (from app store or https://tailscale.com/download)
 
 3. Access BirdsEye using your server's Tailscale IP:
-   ```bash
+   
+   **Windows (PowerShell):**
+   ```powershell
    # Find your server's Tailscale IP
    tailscale ip -4
    # Example output: 100.101.102.103
-   
-   # Access from phone: http://100.101.102.103:3000
    ```
+   
+   **Linux/macOS:**
+   ```bash
+   tailscale ip -4
+   ```
+   
+   **Access from phone:** `http://100.101.102.103:3000`
 
 **Benefits:**
 - ✅ Private and secure (only your devices can connect)
@@ -124,6 +138,13 @@ BirdsEye runs on your local network by default. If you want to access it from yo
 1. Create a Cloudflare account (free) at https://dash.cloudflare.com
 
 2. Install cloudflared:
+
+   **Windows:**
+   - Download from https://github.com/cloudflare/cloudflared/releases/latest
+   - Look for `cloudflared-windows-amd64.exe`
+   - Rename to `cloudflared.exe` and move to a folder in your PATH
+   
+   **Linux:**
    ```bash
    curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cloudflared
    chmod +x cloudflared
@@ -131,6 +152,14 @@ BirdsEye runs on your local network by default. If you want to access it from yo
    ```
 
 3. Create a tunnel:
+   
+   **Windows (PowerShell):**
+   ```powershell
+   cloudflared tunnel login
+   cloudflared tunnel create birdseye
+   ```
+   
+   **Linux:**
    ```bash
    cloudflared tunnel login
    cloudflared tunnel create birdseye
